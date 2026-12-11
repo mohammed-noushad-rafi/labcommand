@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import api from '../api/axios';
+import RiskPanel from '../components/RiskPanel';
 
 const SUGGESTIONS = [
   { icon:'🔧', text:'Which equipment needs maintenance soon?' },
@@ -94,6 +95,7 @@ export default function AIPredictions() {
       <div style={{ flex:1, overflowY:'auto', marginBottom:16, display:'flex', flexDirection:'column', gap:16 }}>
         {messages.length === 0 ? (
           <div style={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'center' }}>
+            <RiskPanel />
             <div style={{ textAlign:'center', marginBottom:32 }}>
               <div style={{ fontSize:48, marginBottom:12 }}>🤖</div>
               <div style={{ fontSize:16, fontWeight:600, color:'#16161f', marginBottom:6 }}>LabCommand AI assistant</div>
