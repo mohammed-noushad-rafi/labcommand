@@ -1,0 +1,53 @@
+# Local stack: PostgreSQL + Node API + Python AI service.
+# The React client runs separately (cd client && npm run dev) and the agent
+# runs on each lab PC.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: labcommand
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once on an empty volume, in filename order.
+      - ./server/db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./server/db/migration_001_reconcile.sql:/docker-entrypoint-initdb.d/02_m001.sql:ro
+      - ./server/db/migration_002_booking_scheduler.sql:/docker-entrypoint-initdb.d/03_m002.sql:ro
+      - ./server/db/migration_003_no_show_status.sql:/docker-entrypoint-initdb.d/04_m003.sql:ro
+      - ./server/db/migration_004_slot_overlap_constraint.sql:/docker-entrypoint-initdb.d/05_m004.sql:ro
+      - ./server/db/seed.sql:/docker-entrypoint-initdb.d/99_seed.sql:ro
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d labcommand"]
+      interval: 5s
+      retries: 10
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/labcommand
+      AI_SERVICE_KEY: local-dev-ai-key
+    depends_on:
+      db: { condition: service_healthy }
+
+  server:
+    build: ./server
+    ports: ["3001:3001"]
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: labcommand
+      DB_USER: postgres
+      DB_PASS: postgres
+      JWT_SECRET: local-dev-only-jwt-secret
+      AGENT_SECRET: local-dev-only-agent-secret
+      CLIENT_URL: http://localhost:5173
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_KEY: local-dev-ai-key
+    depends_on:
+      db: { condition: service_healthy }
+      ai-service: { condition: service_started }
+
+volumes:
+  pgdata:

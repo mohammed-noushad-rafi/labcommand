@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  server:
+    name: Node API (Jest)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci
+      - run: npm run test:coverage
+
+  database:
+    name: Schema + migrations (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: labcommand }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: labcommand
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply schema, migrations and seed
+        working-directory: server/db
+        run: |
+          for f in schema.sql migration_00*.sql seed.sql; do
+            echo "== $f"; psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+      - name: Exclusion constraint rejects double booking
+        run: |
+          psql -c "INSERT INTO slots (lab_id, date, start_time, end_time) VALUES (1, '2030-01-01', '10:00', '11:00')"
+          if psql -c "INSERT INTO slots (lab_id, date, start_time, end_time) VALUES (1, '2030-01-01', '10:30', '11:30')"; then
+            echo "overlapping booking was accepted"; exit 1
+          fi
+
+  ai-service:
+    name: AI service (pytest)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: ai-service } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: ai-service/requirements*.txt }
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  agent:
+    name: Lab agent (pytest)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: agent } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install python-socketio aiohttp websockets psutil python-dotenv pytest
+      - run: pytest -q tests
+
+  client:
+    name: React client (lint + build)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
