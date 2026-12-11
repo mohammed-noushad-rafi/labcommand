@@ -29,8 +29,11 @@ except ImportError:
 
 load_dotenv()
 
-SERVER_URL = os.getenv('SERVER_URL', 'http://localhost:3001')
-MACHINE_ID = int(os.getenv('MACHINE_ID', 1))
+SERVER_URL  = os.getenv('SERVER_URL', 'http://localhost:3001')
+MACHINE_ID  = int(os.getenv('MACHINE_ID', 1))
+# Per-machine token issued by the server admin: `node scripts/agentToken.js <id>`
+AGENT_TOKEN = os.getenv('AGENT_TOKEN', '')
+MAX_MESSAGE_LEN = 300
 WS_URL     = SERVER_URL.replace('http://', 'ws://').replace('https://', 'wss://') + '/socket.io/?EIO=4&transport=websocket'
 
 SCREENSHOT_INTERVAL_LOOPS = 4  # telemetry loop runs every 5s, so 4 * 5s = ~20s between ambient screenshots
@@ -118,6 +121,36 @@ def get_processes():
             pass
     return sorted(procs, key=lambda x: x['cpu'], reverse=True)[:20]
 
+def sanitize_message(content):
+    """Plain text only, single line, bounded length."""
+    text = str(content or '').replace('\r', ' ').replace('\n', ' ')
+    text = ''.join(ch for ch in text if ch.isprintable())
+    return text[:MAX_MESSAGE_LEN]
+
+
+def notification_argv(system, content):
+    """
+    Build the OS notification command. The message is always passed as a
+    separate argv element, never interpolated into a script or shell string:
+    previously `display notification "{content}"` let a message containing a
+    quote inject arbitrary AppleScript (e.g. `do shell script`).
+    """
+    text = sanitize_message(content)
+    if system == 'Darwin':
+        return ['osascript',
+                '-e', 'on run argv',
+                '-e', 'display notification (item 1 of argv) with title "LabCommand"',
+                '-e', 'end run',
+                text]
+    if system == 'Windows':
+        return ['msg', '*', text]
+    return ['notify-send', 'LabCommand', text]
+
+
+def notify(content):
+    subprocess.run(notification_argv(platform.system(), content), check=False)
+
+
 def execute_command(cmd_type, content=''):
     global streaming_active, streaming_deadline
     try:
@@ -144,19 +177,18 @@ def execute_command(cmd_type, content=''):
             else:
                 subprocess.run(['sudo', 'reboot'])
 
-        elif cmd_type == 'lock':
+        elif cmd_type in ('lock', 'exam_lock'):
             if platform.system() == 'Darwin':
                 subprocess.run(['osascript', '-e', 'tell application "System Events" to keystroke "q" using {control down, command down}'])
             elif platform.system() == 'Windows':
                 subprocess.run(['rundll32.exe', 'user32.dll,LockWorkStation'])
 
         elif cmd_type == 'message':
-            if platform.system() == 'Darwin':
-                subprocess.run(['osascript', '-e', f'display notification "{content}" with title "LabCommand"'])
-            elif platform.system() == 'Windows':
-                subprocess.run(['msg', '*', content])
-            else:
-                subprocess.run(['notify-send', 'LabCommand', content])
+            notify(content)
+
+        else:
+            print(f"[CMD] Ignored unknown command: {cmd_type!r}")
+            return
 
         print(f"[CMD] Executed: {cmd_type}")
     except Exception as e:
@@ -210,7 +242,8 @@ async def connect():
 
     while True:
         try:
-            await sio.connect(SERVER_URL, transports=['websocket'])
+            await sio.connect(SERVER_URL, transports=['websocket'],
+                              auth={'machineId': MACHINE_ID, 'agentToken': AGENT_TOKEN})
 
             baseline_drives = get_removable_drives()
             baseline_monitor_count = get_monitor_count()
@@ -273,5 +306,7 @@ async def connect():
             await asyncio.sleep(10)
 
 if __name__ == '__main__':
+    if not AGENT_TOKEN:
+        raise SystemExit('[AGENT] AGENT_TOKEN is not set. Generate one on the server: node scripts/agentToken.js <machineId>')
     print(f"[AGENT] Starting LabCommand Agent — Machine ID: {MACHINE_ID}")
     asyncio.run(connect())

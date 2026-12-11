@@ -55,7 +55,7 @@ async function markNoShows() {
     if (rows.length > 0) {
       console.log(`[Scheduler] Marked ${rows.length} booking(s) as no-show`);
       if (global.io) {
-        rows.forEach(r => global.io.emit('booking:no_show', { slot_id: r.id, lab_id: r.lab_id }));
+        rows.forEach(r => global.io.to('users').emit('booking:no_show', { slot_id: r.id, lab_id: r.lab_id }));
       }
     }
   } catch (err) {

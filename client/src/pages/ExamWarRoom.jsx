@@ -35,6 +35,7 @@ export default function ExamWarRoom() {
   const [loading, setLoading] = useState(true);
   const [screenshots, setScreenshots] = useState({}); // machineId -> { image, ts }
   const [zoomed, setZoomed] = useState(null); // score object currently enlarged
+  const [kioskLinks, setKioskLinks] = useState(null); // signed student-screen links
   const socketRef = useRef(null);
   const scoresRef = useRef([]);
   useEffect(() => { scoresRef.current = scores; }, [scores]);
@@ -52,7 +53,7 @@ export default function ExamWarRoom() {
 
   useEffect(() => {
     load();
-    socketRef.current = io(API_URL);
+    socketRef.current = io(API_URL, { auth: { token: localStorage.getItem('token') } });
 
     socketRef.current.on('exam:violation', (data) => {
       if (data.machineId) {
@@ -170,11 +171,34 @@ export default function ExamWarRoom() {
           {session?.status === 'active' && (
             <button onClick={endExam} style={s.endBtn}>End exam</button>
           )}
+          <button
+            onClick={() => api.get(`/exams/${id}/kiosk-links`).then(r => setKioskLinks(r.data.data || []))}
+            style={s.reportBtn}
+          >
+            Student links
+          </button>
           <button onClick={downloadReport} disabled={downloadingReport} style={s.reportBtn}>
             {downloadingReport ? 'Preparing…' : 'Download report'}
           </button>
         </div>
       </div>
+
+      {kioskLinks && (
+        <div style={{ background:'rgba(255,255,255,0.05)', border:'1px solid rgba(255,255,255,0.12)', borderRadius:12, padding:16, marginBottom:16 }}>
+          <div style={{ display:'flex', justifyContent:'space-between', marginBottom:8 }}>
+            <div style={s.sectionLabel}>Open each link on its machine</div>
+            <button onClick={() => setKioskLinks(null)} style={s.reportBtn}>Close</button>
+          </div>
+          {kioskLinks.length === 0 && <div style={{ color:'#9ca3af', fontSize:13 }}>No machines enrolled yet.</div>}
+          {kioskLinks.map(l => (
+            <div key={l.machine_id} style={{ display:'flex', gap:12, alignItems:'center', fontSize:12, color:'#e5e7eb', padding:'4px 0' }}>
+              <span style={{ width:140, fontWeight:700 }}>{l.hostname}</span>
+              <code style={{ flex:1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', color:'#9ca3af' }}>{l.url}</code>
+              <button onClick={() => navigator.clipboard?.writeText(l.url)} style={s.reportBtn}>Copy</button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ display:'grid', gridTemplateColumns:'1fr 320px', gap:16 }}>
         <div>

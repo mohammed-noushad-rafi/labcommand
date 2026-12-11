@@ -49,12 +49,12 @@ async function processViolation(sessionId, machineId, studentName, eventType, me
 
     const result = { machineId, studentName, eventType, severity, trustScoreBefore: current.trust_score, trustScoreAfter: newScore, isLocked: shouldLock };
 
-    global.io.emit('exam:violation', result);
+    global.io.to('monitors').to(`kiosk:${machineId}`).emit('exam:violation', result);
 
     if (shouldLock) {
       const socket = global.agentRegistry.get(machineId);
       if (socket) socket.emit('command', { type: 'exam_lock', reason: 'Trust score too low' });
-      global.io.emit('exam:machine_locked', { machineId, sessionId, trustScore: newScore });
+      global.io.to('monitors').to(`kiosk:${machineId}`).emit('exam:machine_locked', { machineId, sessionId, trustScore: newScore });
     }
 
     return result;

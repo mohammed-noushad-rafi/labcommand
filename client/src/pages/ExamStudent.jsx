@@ -1,10 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { API_URL } from '../config';
 
 export default function ExamStudent() {
   const { sessionId, machineId } = useParams();
+  const [searchParams] = useSearchParams();
+  const kioskToken = searchParams.get('k');
   const [violations, setViolations] = useState([]);
   const [locked,     setLocked]     = useState(false);
   const [trustScore, setTrustScore] = useState(100);
@@ -24,7 +26,11 @@ export default function ExamStudent() {
   };
 
   useEffect(() => {
-    socketRef.current = io(API_URL);
+    // The signed ?k= token comes from the invigilator's kiosk link and ties
+    // this screen to exactly one machine in one exam session.
+    socketRef.current = io(API_URL, {
+      auth: { kioskMachineId: parseInt(machineId), sessionId: parseInt(sessionId), kioskToken },
+    });
 
     socketRef.current.on('exam:machine_locked', ({ machineId: mid }) => {
       if (parseInt(mid) === parseInt(machineId)) setLocked(true);

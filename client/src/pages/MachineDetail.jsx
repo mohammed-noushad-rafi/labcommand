@@ -33,7 +33,7 @@ export default function MachineDetail() {
       setProcesses(r.data.processes || []);
     }).finally(() => setLoading(false));
 
-    socketRef.current = io(API_URL);
+    socketRef.current = io(API_URL, { auth: { token: localStorage.getItem('token') } });
 
     socketRef.current.on('machine:telemetry', (data) => {
       if (data.machineId === parseInt(id)) {
