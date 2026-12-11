@@ -2,6 +2,8 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 const auditLog    = require('../utils/auditLog');
 
 router.use(verifyToken);
@@ -40,7 +42,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', checkRole(...ADMIN_ONLY), async (req, res) => {
   try {
     const { name, capacity, department } = req.body;
     const { rows } = await pool.query(
@@ -54,7 +56,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', checkRole(...ADMIN_ONLY), async (req, res) => {
   try {
     const { name, capacity, department } = req.body;
     const { rows } = await pool.query(
@@ -68,7 +70,7 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', checkRole(...ADMIN_ONLY), async (req, res) => {
   try {
     await pool.query('DELETE FROM labs WHERE id=$1', [req.params.id]);
     await auditLog(req.user.id, 'DELETE', 'labs', req.params.id, 'Deleted lab');

@@ -2,9 +2,12 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 const auditLog    = require('../utils/auditLog');
 
 router.use(verifyToken);
+router.use(checkRole(...MANAGERS));
 
 router.get('/', async (req, res) => {
   try {

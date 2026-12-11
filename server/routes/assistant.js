@@ -2,8 +2,11 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 
 router.use(verifyToken);
+router.use(checkRole(...MANAGERS));
 
 router.post('/chat', async (req, res) => {
   try {
@@ -41,6 +44,20 @@ router.post('/chat', async (req, res) => {
                   FROM alerts a ORDER BY a.created_at DESC LIMIT 20`),
     ]);
 
+    // Ground the LLM in the ML model's risk ranking when the AI service is up.
+    let riskContext = 'ML RISK RANKING: unavailable';
+    try {
+      const { callAi } = require('../utils/aiService');
+      const ai = await callAi('/predict/all', { timeoutMs: 4000 });
+      const top = (ai.data || []).slice(0, 15).map(e => ({
+        name: e.name, lab: e.lab_name, failure_risk: e.failure_risk, risk_level: e.risk_level,
+        days_until_service: e.days_until_service, is_anomaly: e.is_anomaly,
+      }));
+      riskContext = `ML RISK RANKING (model: ${ai.model}; failure_risk is a probability 0-1, days_until_service is a rule-based estimate): ${JSON.stringify(top)}`;
+    } catch (err) {
+      console.warn('[assistant] AI service unavailable:', err.message);
+    }
+
     const dbContext = `You are the LabCommand AI assistant for a college lab management system.
 Answer questions based ONLY on the real-time data provided below. Be concise and specific.
 Give exact numbers when asked. Format lists clearly. Today is ${new Date().toLocaleDateString('en-IN', {weekday:'long',year:'numeric',month:'long',day:'numeric'})}.
@@ -61,7 +78,9 @@ ${JSON.stringify(inventory.rows)}
 
 MAINTENANCE: ${JSON.stringify(maintenance.rows)}
 EXAMS: ${JSON.stringify(exams.rows)}
-ALERTS: ${JSON.stringify(alerts.rows)}`;
+ALERTS: ${JSON.stringify(alerts.rows)}
+
+${riskContext}`;
 
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',

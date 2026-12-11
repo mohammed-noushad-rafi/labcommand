@@ -2,9 +2,12 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 const auditLog    = require('../utils/auditLog');
 
 router.use(verifyToken);
+router.use(checkRole(...MONITORS));
 
 router.get('/sessions', async (req, res) => {
   try {
@@ -40,7 +43,7 @@ router.post('/start', async (req, res) => {
         `UPDATE machines SET status='classroom' WHERE id=$1`, [m.id]
       );
     }
-    global.io.emit('classroom:started', { lab_id, session_name });
+    global.io.to('users').emit('classroom:started', { lab_id, session_name });
     await auditLog(req.user.id, 'CREATE', 'machines', lab_id, `Classroom started: ${session_name}`);
     res.json({ success: true, machines: machines.rows.length, locked });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
@@ -59,7 +62,7 @@ router.post('/end', async (req, res) => {
         `UPDATE machines SET status='offline' WHERE id=$1`, [m.id]
       );
     }
-    global.io.emit('classroom:ended', { lab_id });
+    global.io.to('users').emit('classroom:ended', { lab_id });
     await auditLog(req.user.id, 'UPDATE', 'machines', lab_id, 'Classroom session ended');
     res.json({ success: true });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }

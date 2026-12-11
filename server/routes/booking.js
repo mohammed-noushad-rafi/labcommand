@@ -2,6 +2,8 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 const auditLog    = require('../utils/auditLog');
 const { sendBookingNotification } = require('../utils/mailer');
 
@@ -53,7 +55,7 @@ router.post('/', async (req, res) => {
     await auditLog(req.user.id, 'CREATE', 'slots', rows[0].id, `Booked ${labName} on ${date}`);
 
     if (global.io) {
-      global.io.emit('booking:new', {
+      global.io.to('users').emit('booking:new', {
         lab_name:   labName,
         user_name:  req.user.name,
         date,
@@ -85,16 +87,41 @@ router.post('/', async (req, res) => {
     });
 
     res.status(201).json({ success: true, data: rows[0] });
-  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+  } catch (err) {
+    // 23P01 = exclusion_violation from slots_no_overlap: a concurrent request
+    // booked an overlapping slot between our check above and this insert.
+    if (err.code === '23P01') {
+      return res.status(409).json({ success: false, message: 'Time slot already booked' });
+    }
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
+
+// Students may only cancel / check in to their own booking (or one assigned
+// to them); admins and staff may act on any booking.
+async function loadOwnSlot(req, res) {
+  const { rows } = await pool.query('SELECT id, user_id, assigned_to FROM slots WHERE id=$1', [req.params.id]);
+  if (!rows.length) {
+    res.status(404).json({ success: false, message: 'Booking not found' });
+    return null;
+  }
+  const slot = rows[0];
+  const isOwner = slot.user_id === req.user.id || slot.assigned_to === req.user.id;
+  if (!isOwner && !MANAGERS.includes(req.user.role)) {
+    res.status(403).json({ success: false, message: 'Access denied' });
+    return null;
+  }
+  return slot;
+}
 
 router.put('/:id/cancel', async (req, res) => {
   try {
+    if (!(await loadOwnSlot(req, res))) return;
     await pool.query(`UPDATE slots SET status='cancelled' WHERE id=$1`, [req.params.id]);
     await auditLog(req.user.id, 'UPDATE', 'slots', req.params.id, 'Booking cancelled');
 
     if (global.io) {
-      global.io.emit('booking:cancelled', { slot_id: req.params.id });
+      global.io.to('users').emit('booking:cancelled', { slot_id: req.params.id });
     }
 
     res.json({ success: true });
@@ -103,6 +130,7 @@ router.put('/:id/cancel', async (req, res) => {
 
 router.put('/:id/checkin', async (req, res) => {
   try {
+    if (!(await loadOwnSlot(req, res))) return;
     await pool.query(`UPDATE slots SET status='checked_in' WHERE id=$1`, [req.params.id]);
     res.json({ success: true });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }

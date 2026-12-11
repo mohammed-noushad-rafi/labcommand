@@ -2,6 +2,8 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 const auditLog    = require('../utils/auditLog');
 
 router.use(verifyToken);
@@ -46,7 +48,7 @@ router.post('/', async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', checkRole(...MANAGERS), async (req, res) => {
   try {
     const { status, assigned_to, priority } = req.body;
     const { rows } = await pool.query(

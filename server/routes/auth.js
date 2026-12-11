@@ -5,8 +5,18 @@ const bcrypt      = require('bcryptjs');
 const jwt         = require('jsonwebtoken');
 const auditLog    = require('../utils/auditLog');
 const verifyToken = require('../middleware/verifyToken');
+const { rateLimit } = require('express-rate-limit');
 
-router.post('/login', async (req, res) => {
+// Slow down password guessing: 10 attempts per 15 minutes per IP.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.LOGIN_RATE_LIMIT || 10),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many login attempts. Try again later.' },
+});
+
+router.post('/login', loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password)

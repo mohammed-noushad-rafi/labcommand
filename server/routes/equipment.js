@@ -2,6 +2,8 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 const auditLog    = require('../utils/auditLog');
 
 router.use(verifyToken);
@@ -31,7 +33,7 @@ router.get('/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', checkRole(...MANAGERS), async (req, res) => {
   try {
     const { lab_id, name, category, serial_number, status, purchase_date, last_service_date, warranty_expiry_date, amc_vendor, amc_expiry_date } = req.body;
     const qr_token = `EQ-${Date.now()}`;
@@ -45,7 +47,7 @@ router.post('/', async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', checkRole(...MANAGERS), async (req, res) => {
   try {
     const { name, category, serial_number, status, purchase_date, last_service_date, warranty_expiry_date, amc_vendor, amc_expiry_date } = req.body;
     const { rows } = await pool.query(
@@ -59,7 +61,7 @@ router.put('/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', checkRole(...MANAGERS), async (req, res) => {
   try {
     await pool.query('DELETE FROM equipment WHERE id=$1', [req.params.id]);
     await auditLog(req.user.id, 'DELETE', 'equipment', req.params.id, 'Equipment deleted');

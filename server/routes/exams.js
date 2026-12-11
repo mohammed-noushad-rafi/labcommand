@@ -2,9 +2,12 @@ const express     = require('express');
 const router      = express.Router();
 const pool        = require('../db/connection');
 const verifyToken = require('../middleware/verifyToken');
+const checkRole   = require('../middleware/checkRole');
+const { ADMIN_ONLY, MANAGERS, MONITORS } = require('../middleware/roles');
 const auditLog    = require('../utils/auditLog');
 
 router.use(verifyToken);
+router.use(checkRole(...MONITORS));
 
 router.get('/', async (req, res) => {
   try {
@@ -61,7 +64,7 @@ router.post('/:id/start', async (req, res) => {
       ).catch(() => {});
     }
 
-    global.io.emit('exam:started', { sessionId: id, title: session.title });
+    global.io.to('users').emit('exam:started', { sessionId: id, title: session.title });
     await auditLog(req.user.id, 'UPDATE', 'exam_sessions', id, 'Exam started');
     res.json({ success: true, machines: machines.rows.length });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
@@ -80,9 +83,30 @@ router.post('/:id/end', async (req, res) => {
       if (socket) socket.emit('command', { type: 'exam_end' });
     }
 
-    global.io.emit('exam:ended', { sessionId: id });
+    global.io.to('users').emit('exam:ended', { sessionId: id });
     await auditLog(req.user.id, 'UPDATE', 'exam_sessions', id, 'Exam ended');
     res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+});
+
+// Signed per-machine links for the student exam screen. Open each link on
+// the matching lab PC (e.g. via the agent or a QR code).
+router.get('/:id/kiosk-links', async (req, res) => {
+  try {
+    const { kioskTokenFor } = require('../socket/auth');
+    const sessionId = Number(req.params.id);
+    const { rows } = await pool.query(
+      `SELECT ts.machine_id, m.hostname
+       FROM exam_trust_scores ts JOIN machines m ON m.id = ts.machine_id
+       WHERE ts.session_id = $1 ORDER BY m.hostname`,
+      [sessionId]
+    );
+    const base = (process.env.CLIENT_URL || '').split(',')[0].trim();
+    const data = rows.map(r => {
+      const k = kioskTokenFor(sessionId, r.machine_id, process.env.AGENT_SECRET);
+      return { machine_id: r.machine_id, hostname: r.hostname, url: `${base}/exam/student/${sessionId}/${r.machine_id}?k=${k}` };
+    });
+    res.json({ success: true, data });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
