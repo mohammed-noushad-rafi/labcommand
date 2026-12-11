@@ -11,3 +11,14 @@ __pycache__/
 .DS_Store
 dist/
 uploads/
+
+# allow committed templates
+!.env.example
+!**/.env.example
+
+# never commit database dumps
+*.sql.gz
+*_dump.sql
+*.dump
+coverage/
+.pytest_cache/

@@ -6,10 +6,10 @@ INSERT INTO labs (name, location, capacity) VALUES
 
 -- USERS (passwords are all "password123" hashed with bcrypt)
 INSERT INTO users (name, email, password, role) VALUES
-('Admin User',       'admin@labcommand.com',       '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'admin'),
-('Lab Staff',        'staff@labcommand.com',        '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'staff'),
-('Dr. Sharma',       'invigilator@labcommand.com',  '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'invigilator'),
-('Student One',      'student@labcommand.com',      '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'student');
+('Admin User',       'admin@labcommand.com',       '$2b$10$91z8jHgqwZ3hq4UL34mJg.VIllGCPsfP/Lt9mj4yWkaaPb8xbA4se', 'admin'),
+('Lab Staff',        'staff@labcommand.com',        '$2b$10$91z8jHgqwZ3hq4UL34mJg.VIllGCPsfP/Lt9mj4yWkaaPb8xbA4se', 'staff'),
+('Dr. Sharma',       'invigilator@labcommand.com',  '$2b$10$91z8jHgqwZ3hq4UL34mJg.VIllGCPsfP/Lt9mj4yWkaaPb8xbA4se', 'invigilator'),
+('Student One',      'student@labcommand.com',      '$2b$10$91z8jHgqwZ3hq4UL34mJg.VIllGCPsfP/Lt9mj4yWkaaPb8xbA4se', 'student');
 
 -- MACHINES (CS Lab)
 INSERT INTO machines (lab_id, hostname, ip_address, os_info, status, row_pos, col_pos) VALUES
